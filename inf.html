@@ -1,0 +1,401 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Chi-Forest — Smart Vending (Prototype)</title>
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/normalize/8.0.1/normalize.min.css" rel="stylesheet">
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css" rel="stylesheet">
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;800&display=swap" rel="stylesheet">
+
+  <style>
+    :root{
+      --bg:#f8fafc; --card:#ffffff; --accent:#16a34a;
+      --muted:#d1d5db; /* brighter text */
+      --glass: rgba(255,255,255,0.08);
+      --radius:14px; --shadow: 0 8px 30px rgba(2,6,23,0.6);
+    }
+
+    html,body,#app{height:100%;}
+    body{
+      font-family:Inter,system-ui,Segoe UI,Roboto;
+      background:linear-gradient(180deg,#071028 0%, #071a2b 60%);
+      color:#ffffff; /* brighter main text */
+      margin:0;
+    }
+
+    .container{max-width:1180px;margin:32px auto;padding:24px;}
+
+    header{display:flex;align-items:center;justify-content:space-between;gap:16px}
+    .brand{display:flex;align-items:center;gap:12px}
+    .logo{
+      width:52px;height:52px;
+      border-radius:12px;
+      background:linear-gradient(135deg,var(--accent),#06b6d4);
+      display:flex;align-items:center;justify-content:center;
+      box-shadow:0 6px 18px rgba(16,185,129,0.12)
+    }
+    .logo i{font-size:22px;color:#021019}
+    h1{font-size:18px;margin:0}
+    .subtitle{color:var(--muted);font-size:13px}
+
+    .main{
+      display:grid;
+      grid-template-columns:1fr 420px;
+      gap:22px;margin-top:22px
+    }
+
+    .panel{
+      background:linear-gradient(180deg, rgba(255,255,255,0.10), rgba(255,255,255,0.05));
+      border-radius:var(--radius);
+      padding:18px;
+      box-shadow:var(--shadow)
+    }
+
+    #map{height:560px;border-radius:12px;overflow:hidden}
+
+    .search{display:flex;gap:10px;align-items:center}
+    .search input{
+      flex:1;padding:12px 14px;border-radius:12px;border:0;
+      background:var(--glass);color:#fff;
+    }
+    .btn{
+      background:var(--accent);
+      padding:10px 14px;border-radius:12px;border:0;
+      color:#021019;font-weight:600;cursor:pointer
+    }
+
+    .machines{display:flex;flex-direction:column;gap:12px;margin-top:16px}
+    .card{
+      display:flex;gap:12px;align-items:center;
+      padding:12px;border-radius:12px;
+      background:rgba(255,255,255,0.06)
+    }
+    .card .meta{flex:1}
+    .badge{
+      background:rgba(255,255,255,0.10);
+      padding:6px 10px;border-radius:10px;font-size:12px;color:#fff;
+      cursor:pointer;
+    }
+    .stock{font-weight:700}
+
+    .modal-backdrop{
+      position:fixed;inset:0;background:rgba(2,6,23,0.7);
+      display:none;align-items:center;justify-content:center
+    }
+    .modal{
+      width:760px;background:#071826;padding:18px;border-radius:14px
+    }
+    .items{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+    .item{background:rgba(255,255,255,0.05);padding:8px;border-radius:10px}
+
+    .admin .row{display:flex;gap:8px;align-items:center}
+    .small{font-size:13px;color:var(--muted)}
+
+    @media(max-width:980px){
+      .main{grid-template-columns:1fr;}
+      .panel{padding:12px}
+      .container{margin:12px}
+    }
+  </style>
+</head>
+
+<body>
+  <div id="app" class="container">
+
+    <header>
+      <div class="brand">
+        <div class="logo"><i class="fa-solid fa-leaf"></i></div>
+        <div>
+          <h1>Chi-Forest</h1>
+          <div class="subtitle">Location-first smart vending — find, check, restock</div>
+        </div>
+      </div>
+
+      <div style="display:flex;gap:10px;align-items:center">
+        <button class="btn" id="loginBtn"><i class="fa-solid fa-user"></i>&nbsp;Sign in</button>
+        <button class="btn" id="adminBtn" style="background:#0ea5e9"><i class="fa-solid fa-toolbox"></i>&nbsp;Operator</button>
+      </div>
+    </header>
+
+    <section class="main">
+      <div>
+
+        <div class="panel">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <div>
+              <h2 style="margin:0">Nearby Vending Machines</h2>
+              <div class="small">Real-time stock & distance sorting • Prototype</div>
+            </div>
+
+            <div class="search" style="width:420px">
+              <input id="search" placeholder="Search building, item, or machine" />
+              <button class="btn" id="searchBtn"><i class="fa-solid fa-magnifying-glass"></i></button>
+            </div>
+          </div>
+
+          <div id="map" style="margin-top:14px"></div>
+        </div>
+
+        <div class="panel" style="margin-top:14px">
+          <h3 style="margin:0">Machines list</h3>
+          <div class="machines" id="machineList"></div>
+        </div>
+
+      </div>
+
+      <aside class="panel">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <div>
+            <div class="small">Welcome back, Operator</div>
+            <div style="font-weight:700">Chi-Forest • Dashboard</div>
+          </div>
+        </div>
+
+        <hr style="margin:12px 0;border-color:rgba(255,255,255,0.10)">
+
+        <div class="admin">
+          <div style="margin-bottom:10px">
+            <label class="small">Quick filters</label>
+            <div style="display:flex;gap:8px;margin-top:8px">
+              <button class="badge" onclick="filterLow()">Low stock</button>
+              <button class="badge" onclick="filterAll()">All</button>
+              <button class="badge" onclick="filterNearby()">Within 500m</button>
+            </div>
+          </div>
+
+          <div style="margin-top:10px">
+            <label class="small">Restock recommendation</label>
+            <div id="recommend" style="margin-top:8px">-</div>
+          </div>
+
+          <div style="margin-top:18px">
+            <label class="small">Operator tools</label>
+            <div style="display:flex;gap:8px;margin-top:8px">
+              <button class="badge" onclick="simulateDelivery()">Simulate restock</button>
+              <button class="badge" onclick="toggleAuto()">Toggle auto-refresh</button>
+            </div>
+          </div>
+
+          <div style="margin-top:18px">
+            <label class="small">Device status</label>
+            <div id="devStatus" style="margin-top:8px">All systems nominal</div>
+          </div>
+        </div>
+      </aside>
+    </section>
+
+    <!-- Modal -->
+    <div id="modal" class="modal-backdrop" onclick="closeModal(event)">
+      <div class="modal" onclick="event.stopPropagation()">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <h2 id="modalTitle">Machine</h2>
+          <button onclick="closeModal()" class="badge"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+        <div class="small" id="modalDistance">Distance: -</div>
+        <hr style="margin:10px 0;border-color:rgba(255,255,255,0.10)">
+        <div class="items" id="modalItems"></div>
+
+        <div style="margin-top:12px;display:flex;justify-content:flex-end;gap:8px">
+          <button class="btn" onclick="openDirections()">Directions</button>
+          <button class="btn" style="background:#ef4444" onclick="reportIssue()">Report</button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+  <script>
+    /* ------------------ Machine Data ------------------ */
+    const machines = [
+      {id:1,name:'Chi-Forest Station A',lat:34.1556,lng:108.9026,dist:320,
+        items:[{name:'Cola',stock:6,price:1200},{name:'Water',stock:2,price:800},{name:'Sandwich',stock:1,price:3500}]
+      },
+      {id:2,name:'Chi-Forest Library',lat:34.1570,lng:108.9040,dist:480,
+        items:[{name:'Cola',stock:1,price:1200},{name:'Juice',stock:4,price:1500},{name:'Snack',stock:8,price:2000}]
+      },
+      {id:3,name:'Chi-Forest Hall',lat:34.1540,lng:108.9000,dist:150,
+        items:[{name:'Coffee',stock:0,price:1600},{name:'Tea',stock:3,price:1400}]
+      }
+    ];
+
+    /* ------------------ Leaflet Map ------------------ */
+    const map = L.map('map').setView([34.1556,108.9026],16);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{
+      maxZoom:19,attribution:''
+    }).addTo(map);
+
+    const markers = {};
+    const twentyCF = 'CF '.repeat(1);
+
+    machines.forEach(m=>{
+      const icon = L.divIcon({
+        className:'custom-marker',
+        html:`<div style="background:linear-gradient(135deg,#10b981,#06b6d4);
+                padding:4px;border-radius:12px;color:#021019;font-weight:700;
+                font-size:7px;width:48px;display:flex;flex-wrap:wrap;justify-content:center">
+                ${twentyCF}
+              </div>`
+      });
+
+      const marker = L.marker([m.lat,m.lng],{icon}).addTo(map).on('click',()=>openMachine(m.id));
+      markers[m.id] = marker;
+    });
+
+    /* ------------------ Render Machine List ------------------ */
+    function renderList(list=machines){
+      const wrap = document.getElementById('machineList');
+      wrap.innerHTML='';
+
+      list.forEach(m=>{
+        const div = document.createElement('div');
+        div.className='card';
+
+        div.innerHTML = `
+          <div style="width:54px;height:54px;border-radius:10px;
+               background:linear-gradient(135deg,#06b6d4,#10b981);
+               display:flex;flex-wrap:wrap;align-items:center;justify-content:center;
+               font-weight:800;color:#021019;font-size:8px;text-align:center">
+            ${twentyCF}
+          </div>
+
+          <div class="meta">
+            <div style="display:flex;justify-content:space-between;align-items:center">
+              <div style="font-weight:700">${m.name}</div>
+              <div class="small">${m.dist}m</div>
+            </div>
+            <div class="small">
+              ${m.items.map(it=>`${it.name}(${it.stock})`).join(' • ')}
+            </div>
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:8px">
+            <button class="badge" onclick="openMachine(${m.id})">View</button>
+            <button class="badge" onclick="goToMachine(${m.id})">Nav</button>
+          </div>
+        `;
+
+        wrap.appendChild(div);
+      });
+    }
+    renderList();
+
+    /* ------------------ Modal ------------------ */
+    function openMachine(id){
+      const m = machines.find(x=>x.id===id);
+
+      document.getElementById('modalTitle').innerText = m.name;
+      document.getElementById('modalDistance').innerText = 'Distance: ' + m.dist + ' m';
+
+      const items = document.getElementById('modalItems');
+      items.innerHTML='';
+
+      m.items.forEach(it=>{
+        const el = document.createElement('div');
+        el.className='item';
+        el.innerHTML = `
+          <div style="font-weight:700">${it.name}</div>
+          <div class="small">Stock: <span class="stock">${it.stock}</span></div>
+          <div class="small">₩${it.price}</div>`;
+        items.appendChild(el);
+      });
+
+      document.getElementById('modal').style.display='flex';
+    }
+
+    function closeModal(e){
+      if(e && e.target && e.target.id!=='modal') return;
+      document.getElementById('modal').style.display='none';
+    }
+
+    function goToMachine(id){
+      const m = machines.find(x=>x.id===id);
+      map.setView([m.lat,m.lng],18);
+      openMachine(id);
+    }
+
+    function openDirections(){ alert('Starting navigation (demo)...'); }
+    function reportIssue(){ alert('Issue reported to operator.'); }
+
+    /* ------------------ Search ------------------ */
+    document.getElementById('searchBtn').addEventListener('click',()=>{
+      const q = document.getElementById('search').value.trim().toLowerCase();
+      if(!q){ renderList(); return; }
+
+      const res = machines.filter(m=>
+           m.name.toLowerCase().includes(q) ||
+           m.items.some(it=>it.name.toLowerCase().includes(q))
+      );
+
+      renderList(res);
+      if(res.length) map.setView([res[0].lat,res[0].lng],17);
+    });
+
+    /* ------------------ Live stock simulation ------------------ */
+    let autoRefresh = true;
+
+    function randomTick(){
+      machines.forEach(m=>{
+        m.items.forEach(it=>{
+          if(Math.random()<0.08)
+            it.stock = Math.max(0, it.stock - Math.floor(Math.random()*2));
+        });
+      });
+      renderList();
+      updateRecommendations();
+    }
+
+    setInterval(()=>{
+      if(autoRefresh) randomTick();
+    },4000);
+
+    function toggleAuto(){
+      autoRefresh = !autoRefresh;
+      document.getElementById('devStatus').innerText =
+        autoRefresh ? 'Auto-refresh: ON' : 'Auto-refresh: OFF';
+    }
+
+    function simulateDelivery(){
+      machines.forEach(m=>
+        m.items.forEach(it=> it.stock += Math.floor(Math.random()*5)+2)
+      );
+      renderList();
+      updateRecommendations();
+    }
+
+    /* ------------------ Filters ------------------ */
+    function filterLow(){
+      renderList(machines.filter(m=> m.items.some(it=>it.stock<=2)));
+    }
+    function filterAll(){ renderList(); }
+    function filterNearby(){ renderList(machines.filter(m=> m.dist<=500)); }
+
+    /* ------------------ Restock suggestions ------------------ */
+    function updateRecommendations(){
+      const scored = machines
+        .map(m=>({id:m.id,score:m.items.filter(it=>it.stock<=2).length}))
+        .sort((a,b)=>b.score-a.score);
+
+      const top = scored.filter(s=>s.score>0);
+      document.getElementById('recommend').innerText =
+        top.length ?
+        top.map(t=>`#${t.id} (${t.score} low)`).join(', ') :
+        'No urgent restock';
+    }
+    updateRecommendations();
+
+    /* ------------------ UX ------------------ */
+    map.on('click',()=>{ document.getElementById('modal').style.display='none'; });
+
+    document.addEventListener('keydown',e=>{
+      if(e.key==='Escape') closeModal();
+    });
+
+    document.getElementById('loginBtn').addEventListener('click',()=> alert('Sign in (placeholder)'));
+    document.getElementById('adminBtn').addEventListener('click',()=> alert('Operator panel (placeholder)'));
+  </script>
+
+</body>
+</html>
